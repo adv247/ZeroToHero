@@ -63,6 +63,40 @@ jobs:
           IP_ALLOWLIST_URLS: ${{ vars.IP_ALLOWLIST_URLS }}
 
       - name: Incrementally sync rules and lists
+        id: sync
+        run: npm run cloudflare-create
+        env:
+          BLOCK_PAGE_ENABLED: ${{ secrets.BLOCK_PAGE_ENABLED }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_LIST_ITEM_LIMIT: ${{ secrets.CLOUDFLARE_LIST_ITEM_LIMIT }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_TO }}
+          FAST_MODE: ${{ vars.FAST_MODE }}
+
+      # Tự động Defragment khi có cảnh báo "SẮP CHẠM TRẦN DUNG LƯỢNG LIST".
+      # Ngưỡng 290 khớp đúng điều kiện cảnh báo trong lib/utils.js (LIST_COUNT_LIMIT - 10).
+      # Chạy cf_defragment.js: gộp list thưa, xoá list rỗng cho cả Domain và IP.
+      - name: Tự động Defragment khi sắp chạm trần dung lượng list
+        id: auto_defrag
+        if: ${{ steps.sync.outputs.total_account_lists != '' && fromJSON(steps.sync.outputs.total_account_lists) > 290 }}
+        run: |
+          echo "Dung lượng ${{ steps.sync.outputs.total_account_lists }}/300 list vượt ngưỡng an toàn (>290) - tự động chạy Defragment..."
+          npm run cloudflare-defragment
+        env:
+          BLOCK_BASED_ON_SNI: ${{ secrets.BLOCK_BASED_ON_SNI }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_TO }}
+          FAST_MODE: ${{ vars.FAST_MODE }}
+
+      # Nếu lần sync đầu có mục bị cắt bớt (đã chạm trần), chạy lại đúng 1 lần sau
+      # khi Defragment giải phóng chỗ trống để bù các mục còn thiếu.
+      - name: Đồng bộ lại sau Defragment (bù các mục bị cắt bớt)
+        if: ${{ steps.auto_defrag.outcome == 'success' && steps.sync.outputs.truncated_count != '' && steps.sync.outputs.truncated_count != '0' }}
         run: npm run cloudflare-create
         env:
           BLOCK_PAGE_ENABLED: ${{ secrets.BLOCK_PAGE_ENABLED }}
