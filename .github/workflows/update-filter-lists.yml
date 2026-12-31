@@ -93,10 +93,11 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_TO }}
           FAST_MODE: ${{ vars.FAST_MODE }}
 
-      # Nếu lần sync đầu có mục bị cắt bớt (đã chạm trần), chạy lại đúng 1 lần sau
-      # khi Defragment giải phóng chỗ trống để bù các mục còn thiếu.
+      # Sau khi Defragment chạy xong, đồng bộ lại đúng 1 lần để bù các mục đã bị cắt bớt
+      # trước đó. Không dùng truncated_count làm điều kiện vì cả script Domain lẫn IP
+      # đều ghi output này và giá trị của script chạy sau (IP) sẽ ghi đè giá trị Domain.
       - name: Đồng bộ lại sau Defragment (bù các mục bị cắt bớt)
-        if: ${{ steps.auto_defrag.outcome == 'success' && steps.sync.outputs.truncated_count != '' && steps.sync.outputs.truncated_count != '0' }}
+        if: ${{ steps.auto_defrag.outcome == 'success' }}
         run: npm run cloudflare-create
         env:
           BLOCK_PAGE_ENABLED: ${{ secrets.BLOCK_PAGE_ENABLED }}
